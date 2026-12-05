@@ -9,7 +9,7 @@ name: Nightly conda package tests
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 5 * * *'
+    - cron: '17 0 * * *'
 
 jobs:
   test_conda_packages:
