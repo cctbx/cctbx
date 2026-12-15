@@ -73,13 +73,23 @@ jobs:
           cp -a cctbx_project/fable/test/unsupported ${CONDA_PREFIX}/lib/python${{ matrix.python_version }}/site-packages/fable/test
           cp -a cctbx_project/fable/test/valid ${CONDA_PREFIX}/lib/python${{ matrix.python_version }}/site-packages/fable/test
 
-          libtbx.python cctbx/scripts/download-azure-artifact.py \
-            --organization cctbx \
-            --project cctbx_project \
-            --definitions 4 \
-            --artifact-name phenix_regression \
-            --local-filename phenix_regression.zip
-          unzip phenix_regression.zip
+          # a download can end early without an error, and then unzip fails:
+          # try up to 3 times, waiting 30 s and then 60 s in between
+          attempt=1
+          until libtbx.python cctbx/scripts/download-azure-artifact.py \
+              --organization cctbx \
+              --project cctbx_project \
+              --definitions 4 \
+              --artifact-name phenix_regression \
+              --local-filename phenix_regression.zip \
+            && unzip phenix_regression.zip; do
+            if [ $attempt -ge 3 ]; then
+              exit 1
+            fi
+            rm -fr phenix_regression phenix_regression.zip
+            sleep $((30 * attempt))
+            attempt=$((attempt + 1))
+          done
           mv phenix_regression ${CONDA_PREFIX}/lib/python${{ matrix.python_version }}/site-packages
 
       - name: Run subset of tests (Linux & macOS)
@@ -129,15 +139,25 @@ jobs:
           xcopy /Y cctbx_project\rstbx\indexing\tst_auto_monoscan.py $Env:CONDA_PREFIX\lib\site-packages\rstbx\indexing\tst_auto_monoscan.py
           xcopy /Y cctbx_project\rstbx\indexing\tst_dataset1.py $Env:CONDA_PREFIX\lib\site-packages\rstbx\indexing\tst_dataset1.py
 
-          libtbx.python cctbx/scripts/download-azure-artifact.py `
-            --organization cctbx `
-            --project cctbx_project `
-            --definitions 4 `
-            --artifact-name phenix_regression `
-            --local-filename phenix_regression.zip
-          # the images have no unzip; the tar of Windows (bsdtar) reads zip
-          # files and keeps the file times, as unzip does
-          & "$Env:SystemRoot\System32\tar.exe" -xf phenix_regression.zip
+          # a download can end early without an error, and then the extraction
+          # fails: try up to 3 times, waiting 30 s and then 60 s in between.
+          # The images have no unzip; the tar of Windows (bsdtar) reads zip
+          # files and keeps the file times, as unzip does.
+          for ($attempt = 1; ; $attempt++) {
+            libtbx.python cctbx/scripts/download-azure-artifact.py `
+              --organization cctbx `
+              --project cctbx_project `
+              --definitions 4 `
+              --artifact-name phenix_regression `
+              --local-filename phenix_regression.zip
+            if ($LASTEXITCODE -eq 0) {
+              & "$Env:SystemRoot\System32\tar.exe" -xf phenix_regression.zip
+              if ($LASTEXITCODE -eq 0) { break }
+            }
+            if ($attempt -ge 3) { exit 1 }
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue phenix_regression, phenix_regression.zip
+            Start-Sleep -Seconds (30 * $attempt)
+          }
           mv phenix_regression $Env:CONDA_PREFIX\lib\site-packages
 
       - name: Run subset of tests (Windows)
