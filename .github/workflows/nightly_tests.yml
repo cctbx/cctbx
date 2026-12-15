@@ -135,7 +135,9 @@ jobs:
             --definitions 4 `
             --artifact-name phenix_regression `
             --local-filename phenix_regression.zip
-          unzip phenix_regression.zip
+          # the images have no unzip; the tar of Windows (bsdtar) reads zip
+          # files and keeps the file times, as unzip does
+          & "$Env:SystemRoot\System32\tar.exe" -xf phenix_regression.zip
           mv phenix_regression $Env:CONDA_PREFIX\lib\site-packages
 
       - name: Run subset of tests (Windows)
